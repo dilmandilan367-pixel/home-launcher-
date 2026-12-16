@@ -99,7 +99,7 @@ class MainActivity : Activity() {
     private fun build() {
         root = FrameLayout(this).apply {
             background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(8,15,34),Color.rgb(36,43,88),Color.rgb(7,40,55)))
+                intArrayOf(Color.rgb(5,9,20),Color.rgb(18,31,59),Color.rgb(7,17,32)))
             isLongClickable=true; setOnLongClickListener { enterEdit(); true }
         }
         val wallpaper=ImageView(this).apply { tag="wallpaper"; scaleType=ImageView.ScaleType.CENTER_CROP; alpha=.78f }
@@ -127,9 +127,16 @@ class MainActivity : Activity() {
         }
         island.addView(txt("●   Liquid Glass",12f,Color.WHITE,true))
         page.addView(island,LinearLayout.LayoutParams(dp(178),-2).apply { gravity=Gravity.CENTER; topMargin=dp(8) })
-        page.addView(txt(SimpleDateFormat("EEEE, d MMMM",Locale.getDefault()).format(Date()),13f,Color.argb(210,255,255,255)),
+        page.addView(txt(SimpleDateFormat("EEEE, d MMMM",Locale.getDefault()).format(Date()),13f,Color.argb(210,225,232,248)),
             LinearLayout.LayoutParams(-1,dp(24)).apply { topMargin=dp(13) })
+        homeHero()
         mediaCard()
+        val appsHeader=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
+        appsHeader.addView(txt("YOUR APPS",10f,Color.argb(190,218,228,248),true),LinearLayout.LayoutParams(0,dp(24),1f))
+        appsHeader.addView(txt("EDIT HOME",9f,Color.rgb(154,190,255),true).apply {
+            setOnClickListener { enterEdit() }
+        })
+        page.addView(appsHeader,LinearLayout.LayoutParams(-1,dp(25)).apply { topMargin=dp(12) })
         val search=LinearLayout(this).apply {
             gravity=Gravity.CENTER_VERTICAL; background=glass(22,36); setPadding(dp(15),0,dp(15),0)
             isClickable=true; setOnClickListener { searchApps() }
@@ -143,9 +150,9 @@ class MainActivity : Activity() {
         grid=GridLayout(this).apply { columnCount=4; setPadding(0,dp(12),0,dp(8)) }
         scroll.addView(grid); page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         val dock=LinearLayout(this).apply {
-            tag="dock"; gravity=Gravity.CENTER; background=glass(27,48); setPadding(dp(8),dp(7),dp(8),dp(7)); elevation=dp(18).toFloat()
+            tag="dock"; gravity=Gravity.CENTER; background=glass(27,48); setPadding(dp(10),dp(9),dp(10),dp(9)); elevation=dp(22).toFloat()
         }
-        page.addView(dock,LinearLayout.LayoutParams(-1,dp(68)).apply { topMargin=dp(8) })
+        page.addView(dock,LinearLayout.LayoutParams(-1,dp(76)).apply { topMargin=dp(10) })
         buildDock(dock)
         customize=LinearLayout(this).apply {
             orientation=1; gravity=Gravity.CENTER; visibility=View.GONE
@@ -158,6 +165,28 @@ class MainActivity : Activity() {
         root.addView(customize,FrameLayout.LayoutParams(dp(86),dp(74),Gravity.CENTER_VERTICAL or Gravity.LEFT).apply { leftMargin=dp(3) })
         root.setOnClickListener { if(editing) exitEdit() }
         setContentView(root)
+    }
+
+    private fun homeHero() {
+        val card=LinearLayout(this).apply {
+            orientation=1; background=glass(28,42); setPadding(dp(19),dp(15),dp(19),dp(15))
+            elevation=dp(9).toFloat()
+        }
+        val top=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
+        top.addView(txt("GOOD EVENING",9f,Color.argb(195,220,231,250),true),LinearLayout.LayoutParams(0,dp(18),1f))
+        top.addView(txt("HOME  /  01",9f,Color.rgb(155,190,255),true))
+        card.addView(top)
+        val clock=txt(SimpleDateFormat("HH:mm",Locale.getDefault()).format(Date()),48f,Color.WHITE,true).apply {
+            gravity=Gravity.LEFT; letterSpacing=-.035f
+        }
+        card.addView(clock,LinearLayout.LayoutParams(-1,dp(60)).apply { topMargin=dp(1) })
+        val bottom=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
+        val date=txt(SimpleDateFormat("EEEE, d MMMM",Locale.getDefault()).format(Date()),12f,Color.argb(225,235,240,255))
+        date.gravity=Gravity.LEFT
+        bottom.addView(date,LinearLayout.LayoutParams(0,dp(22),1f))
+        bottom.addView(txt("PERSONAL SPACE",8f,Color.argb(170,210,224,250),true))
+        card.addView(bottom)
+        page.addView(card,LinearLayout.LayoutParams(-1,dp(118)).apply { topMargin=dp(13) })
     }
 
     private fun buildDock(dock: LinearLayout) {
@@ -191,19 +220,19 @@ class MainActivity : Activity() {
         val apps=packageManager.queryIntentActivities(q,0).filter {
             it.activityInfo.packageName!=packageName && it.activityInfo.packageName !in hidden
         }.distinctBy{it.activityInfo.packageName}.sortedBy{it.loadLabel(packageManager).toString().lowercase(Locale.getDefault())}
-        val width=max(dp(68),(resources.displayMetrics.widthPixels-dp(44))/4)
+        val width=max(dp(76),(resources.displayMetrics.widthPixels-dp(44))/4)
         apps.forEach { info ->
             val cell=LinearLayout(this).apply {
                 orientation=1; gravity=Gravity.CENTER; isClickable=true; isLongClickable=true
-                setPadding(dp(3),dp(8),dp(3),dp(7))
+                setPadding(dp(3),dp(10),dp(3),dp(9))
                 background=RippleDrawable(ColorStateList.valueOf(Color.argb(45,255,255,255)),null,null)
                 setOnClickListener { if(editing) appOptions(info) else openApp(info.activityInfo.packageName) }
                 setOnLongClickListener { enterEdit(); appOptions(info); true }
             }
             cell.addView(ImageView(this).apply { setImageDrawable(info.loadIcon(packageManager)); scaleType=ImageView.ScaleType.FIT_CENTER; elevation=dp(5).toFloat() },
-                LinearLayout.LayoutParams(dp(54),dp(54)))
-            cell.addView(txt(info.loadLabel(packageManager).toString(),10.5f),LinearLayout.LayoutParams(-1,dp(22)).apply{topMargin=dp(4)})
-            grid.addView(cell,GridLayout.LayoutParams().apply{this.width=width;height=dp(91);setGravity(Gravity.CENTER)})
+                LinearLayout.LayoutParams(dp(60),dp(60)))
+            cell.addView(txt(info.loadLabel(packageManager).toString(),11f),LinearLayout.LayoutParams(-1,dp(22)).apply{topMargin=dp(4)})
+            grid.addView(cell,GridLayout.LayoutParams().apply{this.width=width;height=dp(101);setGravity(Gravity.CENTER)})
         }
         if(editing) shakeIcons()
     }
@@ -378,11 +407,11 @@ private class PrismGlass(private val radiusDp:Int,private val opacity:Int):Drawa
         val path=Path().apply{addRoundRect(r,radius,radius,Path.Direction.CW)}
         canvas.save();canvas.clipPath(path)
         fill.shader=LinearGradient(r.left,r.top,r.right,r.bottom,
-            intArrayOf(Color.argb(opacity,242,248,255),Color.argb(opacity/2,125,172,255),Color.argb(opacity,245,246,255),Color.argb(opacity/3,110,90,210)),
+            intArrayOf(Color.argb(opacity,230,239,255),Color.argb(opacity/3,110,154,220),Color.argb(opacity/2,210,225,255),Color.argb(opacity/4,120,145,205)),
             floatArrayOf(0f,.36f,.68f,1f),Shader.TileMode.CLAMP)
         canvas.drawRect(r,fill)
         fill.shader=LinearGradient(r.left,r.top,r.right,r.bottom,
-            intArrayOf(Color.TRANSPARENT,Color.argb(48,255,100,185),Color.argb(58,80,220,255),Color.argb(40,190,135,255),Color.TRANSPARENT),
+            intArrayOf(Color.TRANSPARENT,Color.argb(30,170,205,255),Color.argb(42,215,235,255),Color.argb(26,125,165,255),Color.TRANSPARENT),
             floatArrayOf(0f,.28f,.5f,.72f,1f),Shader.TileMode.CLAMP)
         canvas.rotate(-18f,r.centerX(),r.centerY());canvas.drawRect(RectF(r.left-r.width(),r.top,r.right+r.width(),r.bottom),fill)
         canvas.restore();fill.shader=null

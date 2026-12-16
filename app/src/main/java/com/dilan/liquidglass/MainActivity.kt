@@ -72,12 +72,15 @@ class MainActivity : Activity() {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
         }
-        window.setFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         fullTextPreview = getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("full_text_preview", true)
         buildHome()
         val filter = IntentFilter(NotificationBridge.ACTION_NOTIFICATION)
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(notificationReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(notificationReceiver, filter)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(notificationReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(notificationReceiver, filter)
+        }
         refreshApps()
         if (!hasNotificationAccess()) {
             island.post {

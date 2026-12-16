@@ -1,68 +1,42 @@
 package com.dilan.liquidglass
 
-import android.app.Activity
-import android.app.AlertDialog
-import android.app.Notification
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.ComponentName
+import android.app.*
+import android.content.*
+import android.content.pm.ResolveInfo
+import android.graphics.*
+import android.graphics.drawable.*
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
-import android.content.Intent
-import android.content.IntentFilter
-import android.graphics.Color
-import android.graphics.RenderEffect
-import android.graphics.Shader
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.Gravity
-import android.view.HapticFeedbackConstants
-import android.view.View
-import android.view.ViewGroup
-import android.view.WindowManager
-import android.widget.Button
-import android.widget.FrameLayout
-import android.widget.GridLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.Toast
+import android.view.*
+import android.view.animation.LinearInterpolator
+import android.widget.*
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
 import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.util.*
 
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
-    private lateinit var island: LinearLayout
-    private lateinit var islandText: TextView
-    private lateinit var appGrid: GridLayout
-    private lateinit var mediaTitle: TextView
-    private lateinit var mediaSubtitle: TextView
-    private lateinit var mediaArtwork: ImageView
-    private lateinit var mediaPlay: TextView
-    private var mediaController: MediaController? = null
+    private lateinit var page: LinearLayout
+    private lateinit var grid: GridLayout
+    private lateinit var customize: LinearLayout
+    private lateinit var track: TextView
+    private lateinit var artist: TextView
+    private lateinit var album: ImageView
+    private lateinit var play: ImageView
+    private var controller: MediaController? = null
+    private var editing = false
     private var expanded = false
-    private var fullTextPreview = true
-    private var latestTitle = "Liquid Glass"
-    private var latestText = "Notifications will appear here"
-    private var latestPackage = ""
-    private val notificationReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            latestTitle = intent?.getStringExtra("title") ?: "Notification"
-            latestText = intent?.getStringExtra("text") ?: ""
-            latestPackage = intent?.getStringExtra("package") ?: ""
-            updateIsland()
-            island.animate().cancel()
-            island.scaleX = .88f
-            island.scaleY = .88f
-            island.alpha = .2f
-            island.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(320).start()
-        }
-    }
+    private var fullPreview = true
+    private var title = "Liquid Glass"
+    private var message = ""
+    private val hidden = mutableSetOf<String>()
+    private val shakes = mutableListOf<ObjectAnimator>()
+    private val prefs by lazy { getSharedPreferences("launcher", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,348 +46,348 @@ class MainActivity : Activity() {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
         }
-        fullTextPreview = getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("full_text_preview", true)
-        buildHome()
+        immersive()
+        fullPreview = prefs.getBoolean("full_text_preview", true)
+        hidden.addAll(prefs.getStringSet("hidden_apps", emptySet()) ?: emptySet())
+        build()
         val filter = IntentFilter(NotificationBridge.ACTION_NOTIFICATION)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(notificationReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(notificationReceiver, filter)
-        }
-        refreshApps()
-        if (!hasNotificationAccess()) {
-            island.post {
-                AlertDialog.Builder(this)
-                    .setTitle("Enable Liquid Glass notifications?")
-                    .setMessage("Allow notification access to show incoming message previews in the expandable island. You can change this permission any time in Android Settings.")
-                    .setPositiveButton("Enable") { _, _ -> requestNotificationAccess() }
-                    .setNegativeButton("Not now", null)
-                    .show()
-            }
-        }
-    }
-
-    private fun hasNotificationAccess(): Boolean {
-        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
-        return enabled.contains(packageName)
-    }
-
-    override fun onDestroy() {
-        runCatching { unregisterReceiver(notificationReceiver) }
-        super.onDestroy()
-    }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    private fun glassDrawable(radius: Int = 28, alpha: Int = 42): GradientDrawable =
-        GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(radius).toFloat()
-            setColor(Color.argb(alpha, 255, 255, 255))
-            setStroke(dp(1), Color.argb(75, 255, 255, 255))
-        }
-
-    private fun text(value: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false): TextView =
-        TextView(this).apply {
-            text = value
-            textSize = size
-            setTextColor(color)
-            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-            gravity = Gravity.CENTER
-        }
-
-    private fun buildHome() {
-        root = FrameLayout(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(24, 35, 64), Color.rgb(76, 75, 120), Color.rgb(24, 42, 62)))
-        }
-        val glow = View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.argb(95, 111, 191, 255), Color.TRANSPARENT))
-        }
-        root.addView(glow, FrameLayout.LayoutParams(-1, -1))
-        val page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(46), dp(20), dp(30))
-        }
-        root.addView(page, FrameLayout.LayoutParams(-1, -1))
-
-        island = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                cornerRadius = dp(30).toFloat()
-                setColor(Color.rgb(8, 10, 17))
-                setStroke(dp(1), Color.argb(110, 255, 255, 255))
-            }
-            setPadding(dp(18), dp(10), dp(18), dp(10))
-            elevation = dp(12).toFloat()
-            isClickable = true
-            isFocusable = true
-            setOnLongClickListener { showIslandOptions(); true }
-            setOnClickListener {
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                expanded = !expanded
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                title = intent?.getStringExtra("title") ?: "Notification"
+                message = intent?.getStringExtra("text") ?: ""
                 updateIsland()
-                animate().scaleX(.97f).scaleY(.97f).setDuration(90).withEndAction {
-                    animate().scaleX(1f).scaleY(1f).setDuration(150).start()
-                }.start()
             }
         }
-        islandText = text("●   Liquid Glass", 13f, Color.WHITE, true)
-        island.addView(islandText)
-        val islandParams = LinearLayout.LayoutParams(dp(190), -2).apply { gravity = Gravity.CENTER_HORIZONTAL }
-        page.addView(island, islandParams)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") registerReceiver(receiver, filter)
+        root.setTag(R.id.content, receiver)
+        refreshApps()
+        loadWallpaper()
+        if (!hasNotificationAccess()) root.postDelayed({
+            if (!isFinishing) AlertDialog.Builder(this).setTitle("Enable live notifications?")
+                .setMessage("Notification access powers message previews and music controls.")
+                .setPositiveButton("Enable") { _, _ -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                .setNegativeButton("Later", null).show()
+        }, 700)
+    }
 
-        val clock = text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()), 48f, Color.WHITE, false)
-        clock.setShadowLayer(18f, 0f, 4f, Color.argb(90, 0, 0, 0))
-        page.addView(clock, LinearLayout.LayoutParams(-1, dp(68)).apply { topMargin = dp(24) })
-        page.addView(text(SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date()), 15f, Color.argb(220,255,255,255)), LinearLayout.LayoutParams(-1, dp(26)))
-        buildMediaWidget(page)
-
-        val search = TextView(this).apply {
-            text = "⌕     Search apps"
-            textSize = 15f
-            setTextColor(Color.argb(225,255,255,255))
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), 0, dp(18), 0)
-            background = glassDrawable(22, 48)
-            setOnClickListener { showSearchDialog() }
+    private fun immersive() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
         }
-        page.addView(search, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(20) })
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun txt(s: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false) =
+        TextView(this).apply { text=s; textSize=size; setTextColor(color); gravity=Gravity.CENTER; if(bold)setTypeface(typeface,1) }
+    private fun glass(radius: Int = 24, alpha: Int = 42) = PrismGlass(radius, alpha)
+    private fun img(res: Int, desc: String) = ImageView(this).apply {
+        setImageResource(res); contentDescription=desc; setColorFilter(Color.WHITE); scaleType=ImageView.ScaleType.CENTER_INSIDE
+        background=RippleDrawable(ColorStateList.valueOf(Color.argb(50,255,255,255)),null,null)
+    }
 
-        val scroll = ScrollView(this).apply { clipToPadding = false; isVerticalScrollBarEnabled = false }
-        appGrid = GridLayout(this).apply { columnCount = 4; setPadding(0, dp(18), 0, dp(12)) }
-        scroll.addView(appGrid)
-        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        val dock = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            background = glassDrawable(30, 55)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            elevation = dp(14).toFloat()
+    private fun build() {
+        root = FrameLayout(this).apply {
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(8,15,34),Color.rgb(36,43,88),Color.rgb(7,40,55)))
+            isLongClickable=true; setOnLongClickListener { enterEdit(); true }
         }
-        page.addView(dock, LinearLayout.LayoutParams(-1, dp(78)).apply { topMargin = dp(10) })
-        addDockItem(dock, "Phone", "☎")
-        addDockItem(dock, "Messages", "●")
-        addDockItem(dock, "Camera", "◉")
-        addDockItem(dock, "Settings", "⚙")
+        val wallpaper=ImageView(this).apply { tag="wallpaper"; scaleType=ImageView.ScaleType.CENTER_CROP; alpha=.78f }
+        root.addView(wallpaper,FrameLayout.LayoutParams(-1,-1))
+        root.addView(View(this).apply { background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.argb(70,93,170,255),Color.TRANSPARENT,Color.argb(35,170,90,255))) },
+            FrameLayout.LayoutParams(-1,-1))
+        page=LinearLayout(this).apply {
+            orientation=1; setPadding(dp(22),dp(42),dp(22),dp(20)); isLongClickable=true
+            setOnLongClickListener { enterEdit(); true }
+        }
+        root.addView(page,FrameLayout.LayoutParams(-1,-1))
+        val status=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
+        status.addView(txt(SimpleDateFormat("HH:mm",Locale.getDefault()).format(Date()),13f,Color.WHITE,true),
+            LinearLayout.LayoutParams(0,dp(22),1f))
+        status.addView(txt("●   ▮▮   ▰",11f,Color.WHITE,true))
+        page.addView(status)
+        val island=LinearLayout(this).apply {
+            tag="island"; orientation=1; gravity=Gravity.CENTER; background=GradientDrawable().apply {
+                cornerRadius=dp(28).toFloat(); setColor(Color.rgb(3,5,12)); setStroke(dp(1),Color.argb(150,255,255,255))
+            }; setPadding(dp(18),dp(9),dp(18),dp(9)); elevation=dp(18).toFloat()
+            isClickable=true; isLongClickable=true
+            setOnClickListener { expanded=!expanded; updateIsland() }
+            setOnLongClickListener { islandOptions(); true }
+        }
+        island.addView(txt("●   Liquid Glass",12f,Color.WHITE,true))
+        page.addView(island,LinearLayout.LayoutParams(dp(178),-2).apply { gravity=Gravity.CENTER; topMargin=dp(8) })
+        page.addView(txt(SimpleDateFormat("EEEE, d MMMM",Locale.getDefault()).format(Date()),13f,Color.argb(210,255,255,255)),
+            LinearLayout.LayoutParams(-1,dp(24)).apply { topMargin=dp(13) })
+        mediaCard()
+        val search=LinearLayout(this).apply {
+            gravity=Gravity.CENTER_VERTICAL; background=glass(22,36); setPadding(dp(15),0,dp(15),0)
+            isClickable=true; setOnClickListener { searchApps() }
+        }
+        search.addView(img(android.R.drawable.ic_menu_search,"Search"),LinearLayout.LayoutParams(dp(24),dp(24)))
+        search.addView(txt("Search apps",14f,Color.argb(220,255,255,255)),
+            LinearLayout.LayoutParams(0,-1,1f).apply { leftMargin=dp(12) })
+        search.addView(img(android.R.drawable.ic_btn_speak_now,"Voice search"),LinearLayout.LayoutParams(dp(24),dp(24)))
+        page.addView(search,LinearLayout.LayoutParams(-1,dp(46)).apply { topMargin=dp(12) })
+        val scroll=ScrollView(this).apply { isVerticalScrollBarEnabled=false; clipToPadding=false; isLongClickable=true; setOnLongClickListener { enterEdit(); true } }
+        grid=GridLayout(this).apply { columnCount=4; setPadding(0,dp(12),0,dp(8)) }
+        scroll.addView(grid); page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        val dock=LinearLayout(this).apply {
+            tag="dock"; gravity=Gravity.CENTER; background=glass(27,48); setPadding(dp(8),dp(7),dp(8),dp(7)); elevation=dp(18).toFloat()
+        }
+        page.addView(dock,LinearLayout.LayoutParams(-1,dp(68)).apply { topMargin=dp(8) })
+        buildDock(dock)
+        customize=LinearLayout(this).apply {
+            orientation=1; gravity=Gravity.CENTER; visibility=View.GONE
+            background=GradientDrawable().apply { cornerRadius=dp(17).toFloat(); setColor(Color.argb(220,18,25,46)); setStroke(dp(1),Color.argb(160,255,255,255)) }
+            elevation=dp(22).toFloat(); setPadding(dp(8),dp(12),dp(8),dp(10))
+            isClickable=true; setOnClickListener { customizeDialog() }
+        }
+        customize.addView(img(android.R.drawable.ic_menu_manage,"Customize"),LinearLayout.LayoutParams(dp(24),dp(24)))
+        customize.addView(txt("Customize",10f,Color.WHITE,true),LinearLayout.LayoutParams(dp(68),dp(23)))
+        root.addView(customize,FrameLayout.LayoutParams(dp(86),dp(74),Gravity.CENTER_VERTICAL or Gravity.LEFT).apply { leftMargin=dp(3) })
+        root.setOnClickListener { if(editing) exitEdit() }
         setContentView(root)
     }
 
-    private fun updateIsland() {
-        val preview = if (latestText.isBlank()) latestTitle else "$latestTitle  ·  $latestText"
-        islandText.text = if (expanded) "●   $latestTitle\n$latestText\n\nTap to collapse" else "●   " + preview.take(42)
-        islandText.maxLines = if (expanded) { if (fullTextPreview) 20 else 4 } else 1
-        islandText.textSize = if (expanded) 13f else 12f
-        island.setPadding(dp(18), dp(if (expanded) 15 else 10), dp(18), dp(if (expanded) 15 else 10))
-        val params = island.layoutParams
-        params.width = if (expanded) dp(310) else dp(190)
-        island.layoutParams = params
+    private fun buildDock(dock: LinearLayout) {
+        dock.removeAllViews()
+        listOf("Phone","Messages","Browser","Camera").forEach { name ->
+            val info=findApp(name)
+            val item=FrameLayout(this).apply {
+                isClickable=true; background=RippleDrawable(ColorStateList.valueOf(Color.argb(65,255,255,255)),null,null)
+                setOnClickListener { if(info!=null) openApp(info.activityInfo.packageName) else if(name=="Phone") startActivity(Intent(Intent.ACTION_DIAL)) }
+                setOnLongClickListener { enterEdit(); Toast.makeText(this@MainActivity,"Dock shortcuts",Toast.LENGTH_SHORT).show(); true }
+            }
+            val icon=ImageView(this).apply {
+                if(info!=null) setImageDrawable(info.loadIcon(packageManager)) else setImageResource(android.R.drawable.sym_action_call)
+                scaleType=ImageView.ScaleType.FIT_CENTER
+            }
+            item.addView(icon,FrameLayout.LayoutParams(dp(43),dp(43),Gravity.CENTER))
+            dock.addView(item,LinearLayout.LayoutParams(0,-1,1f).apply { setMargins(dp(4),0,dp(4),0) })
+        }
     }
 
+    private fun findApp(name:String):ResolveInfo? {
+        val q=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return packageManager.queryIntentActivities(q,0).firstOrNull {
+            it.activityInfo.packageName!=packageName && it.loadLabel(packageManager).toString().contains(name,true)
+        }
+    }
     private fun refreshApps() {
-        appGrid.removeAllViews()
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = packageManager.queryIntentActivities(intent, 0)
-            .filter { it.activityInfo.packageName != packageName }
-            .distinctBy { it.activityInfo.packageName }
-            .sortedBy { it.loadLabel(packageManager).toString().lowercase(Locale.getDefault()) }
-        appGrid.columnCount = 4
-        val cellWidth = (resources.displayMetrics.widthPixels - dp(40)) / 4
+        if(!::grid.isInitialized)return
+        grid.removeAllViews()
+        val q=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps=packageManager.queryIntentActivities(q,0).filter {
+            it.activityInfo.packageName!=packageName && it.activityInfo.packageName !in hidden
+        }.distinctBy{it.activityInfo.packageName}.sortedBy{it.loadLabel(packageManager).toString().lowercase(Locale.getDefault())}
+        val width=max(dp(68),(resources.displayMetrics.widthPixels-dp(44))/4)
         apps.forEach { info ->
-            val cell = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(3), dp(10), dp(3), dp(10))
-                isClickable = true
-                isFocusable = true
-                background = android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(Color.argb(45,255,255,255)),
-                    null, null)
-                setOnClickListener { openApp(info.activityInfo.packageName) }
-                setOnLongClickListener {
-                    val launch = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:${info.activityInfo.packageName}"))
-                    startActivity(launch)
-                    true
+            val cell=LinearLayout(this).apply {
+                orientation=1; gravity=Gravity.CENTER; isClickable=true; isLongClickable=true
+                setPadding(dp(3),dp(8),dp(3),dp(7))
+                background=RippleDrawable(ColorStateList.valueOf(Color.argb(45,255,255,255)),null,null)
+                setOnClickListener { if(editing) appOptions(info) else openApp(info.activityInfo.packageName) }
+                setOnLongClickListener { enterEdit(); appOptions(info); true }
+            }
+            cell.addView(ImageView(this).apply { setImageDrawable(info.loadIcon(packageManager)); scaleType=ImageView.ScaleType.FIT_CENTER; elevation=dp(5).toFloat() },
+                LinearLayout.LayoutParams(dp(54),dp(54)))
+            cell.addView(txt(info.loadLabel(packageManager).toString(),10.5f),LinearLayout.LayoutParams(-1,dp(22)).apply{topMargin=dp(4)})
+            grid.addView(cell,GridLayout.LayoutParams().apply{this.width=width;height=dp(91);setGravity(Gravity.CENTER)})
+        }
+        if(editing) shakeIcons()
+    }
+
+    private fun enterEdit() {
+        if(editing)return
+        editing=true; customize.visibility=View.VISIBLE; customize.alpha=0f
+        customize.animate().alpha(1f).setDuration(180).start()
+        refreshApps()
+        Toast.makeText(this,"Tap an app to edit it",Toast.LENGTH_SHORT).show()
+    }
+    private fun exitEdit() {
+        editing=false; shakes.forEach{it.cancel()}; shakes.clear()
+        for(i in 0 until grid.childCount) grid.getChildAt(i).rotation=0f
+        customize.animate().alpha(0f).setDuration(150).withEndAction{customize.visibility=View.GONE}.start()
+        refreshApps()
+    }
+    private fun shakeIcons() {
+        shakes.forEach{it.cancel()};shakes.clear()
+        for(i in 0 until grid.childCount) {
+            val a=ObjectAnimator.ofPropertyValuesHolder(grid.getChildAt(i),PropertyValuesHolder.ofFloat(View.ROTATION,-1.7f,1.7f,-1.7f))
+            a.duration=190;a.repeatCount=ObjectAnimator.INFINITE;a.interpolator=LinearInterpolator();a.startDelay=(i%5)*55L;a.start();shakes.add(a)
+        }
+    }
+    private fun appOptions(info:ResolveInfo) {
+        val pkg=info.activityInfo.packageName
+        AlertDialog.Builder(this).setTitle(info.loadLabel(packageManager))
+            .setItems(arrayOf("Remove from Home","App info","Uninstall")){_,which->
+                when(which){
+                    0->{hidden.add(pkg);prefs.edit().putStringSet("hidden_apps",hidden.toSet()).apply();refreshApps()}
+                    1->startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$pkg")))
+                    2->startActivity(Intent(Intent.ACTION_DELETE,Uri.parse("package:$pkg")))
                 }
+            }.setNegativeButton("Cancel",null).show()
+    }
+    private fun openApp(pkg:String) {
+        packageManager.getLaunchIntentForPackage(pkg)?.let {
+            startActivity(it);overridePendingTransition(android.R.anim.fade_in,android.R.anim.fade_out)
+        }
+    }
+    private fun searchApps() {
+        val input=EditText(this).apply{hint="Type an app name"}
+        AlertDialog.Builder(this).setTitle("Search apps").setView(input).setPositiveButton("Search"){_,_->
+            val q=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val app=packageManager.queryIntentActivities(q,0).firstOrNull{it.loadLabel(packageManager).toString().contains(input.text,true)}
+            if(app!=null)openApp(app.activityInfo.packageName) else Toast.makeText(this,"No matching app",Toast.LENGTH_SHORT).show()
+        }.setNegativeButton("Cancel",null).show()
+    }
+
+    private fun customizeDialog() {
+        val items=arrayOf("Choose a photo","Midnight blue","Aurora violet","Deep ocean","Restore default")
+        AlertDialog.Builder(this).setTitle("Customize Home Screen").setItems(items){_,i->
+            when(i){
+                0->{val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="image/*";addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)};startActivityForResult(pick,741)}
+                1->setGradient(intArrayOf(Color.rgb(7,15,38),Color.rgb(32,56,105),Color.rgb(8,35,51)))
+                2->setGradient(intArrayOf(Color.rgb(18,10,40),Color.rgb(74,45,115),Color.rgb(18,24,55)))
+                3->setGradient(intArrayOf(Color.rgb(4,24,37),Color.rgb(7,77,91),Color.rgb(5,23,48)))
+                4->{prefs.edit().remove("wallpaper_uri").apply();root.findViewWithTag<ImageView>("wallpaper")?.setImageDrawable(null);setGradient(intArrayOf(Color.rgb(8,15,34),Color.rgb(36,43,88),Color.rgb(7,40,55)))}
             }
-            val icon = ImageView(this).apply {
-                setImageDrawable(info.loadIcon(packageManager))
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                elevation = dp(5).toFloat()
-            }
-            cell.addView(icon, LinearLayout.LayoutParams(dp(54), dp(54)))
-            val label = text(info.loadLabel(packageManager).toString(), 11f, Color.WHITE)
-            label.maxLines = 1
-            label.ellipsize = android.text.TextUtils.TruncateAt.END
-            cell.addView(label, LinearLayout.LayoutParams(-1, dp(24)).apply { topMargin = dp(5) })
-            appGrid.addView(cell, GridLayout.LayoutParams().apply {
-                width = cellWidth
-                height = dp(100)
-                setGravity(Gravity.CENTER)
-            })
+            if(editing)exitEdit()
+        }.setNegativeButton("Cancel",null).show()
+    }
+    private fun setGradient(colors:IntArray) {
+        root.background=GradientDrawable(GradientDrawable.Orientation.TL_BR,colors)
+        root.findViewWithTag<ImageView>("wallpaper")?.setImageDrawable(null)
+        prefs.edit().remove("wallpaper_uri").apply()
+    }
+    @Deprecated("Android 11 compatibility")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==741&&resultCode==RESULT_OK){
+            val uri=data?.data?:return
+            runCatching{contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+            prefs.edit().putString("wallpaper_uri",uri.toString()).apply();applyWallpaper(uri)
         }
-        if (apps.isEmpty()) Toast.makeText(this, "No launchable apps found", Toast.LENGTH_SHORT).show()
+    }
+    private fun loadWallpaper(){prefs.getString("wallpaper_uri",null)?.let{runCatching{applyWallpaper(Uri.parse(it))}}}
+    private fun applyWallpaper(uri:Uri){
+        root.findViewWithTag<ImageView>("wallpaper")?.setImageURI(uri)
+        root.background=ColorDrawable(Color.rgb(7,10,22))
     }
 
-    private fun openApp(packageName: String) {
-        val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return
-        try {
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(launch)
-            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
-        } catch (_: Exception) {
-            Toast.makeText(this, "Couldn't open this app", Toast.LENGTH_SHORT).show()
-        }
+    private fun updateIsland() {
+        val island=root.findViewWithTag<LinearLayout>("island")?:return
+        val body=if(fullPreview)message else message.take(70)
+        val content=if(expanded) "$title\n$body\n\nTap to collapse" else if(message.isBlank()) "Liquid Glass" else "$title  ·  ${message.take(38)}"
+        (island.getChildAt(0) as TextView).apply{text=content;maxLines=if(expanded)12 else 1;textSize=if(expanded)13f else 12f}
+        island.layoutParams.width=dp(if(expanded)310 else 178)
+        island.setPadding(dp(18),dp(if(expanded)15 else 9),dp(18),dp(if(expanded)15 else 9))
     }
+    private fun islandOptions(){
+        val options=arrayOf(if(fullPreview)"Compact message previews" else "Show full message text","Manage notification access")
+        AlertDialog.Builder(this).setTitle("Dynamic Island").setItems(options){_,i->
+            if(i==0){fullPreview=!fullPreview;prefs.edit().putBoolean("full_text_preview",fullPreview).apply();updateIsland()}
+            else startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }.setNegativeButton("Close",null).show()
+    }
+    private fun hasNotificationAccess():Boolean=Settings.Secure.getString(contentResolver,"enabled_notification_listeners").orEmpty().contains(packageName)
 
-    private fun addDockItem(dock: LinearLayout, label: String, glyph: String) {
-        val item = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            isClickable = true
-            setOnClickListener {
-                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                val target = packageManager.queryIntentActivities(intent, 0)
-                    .firstOrNull { it.loadLabel(packageManager).toString().contains(label, true) }
-                if (target != null) openApp(target.activityInfo.packageName)
-                else if (label == "Settings") startActivity(Intent(Settings.ACTION_SETTINGS))
-                else Toast.makeText(this@MainActivity, "$label app not found", Toast.LENGTH_SHORT).show()
-            }
+    private fun mediaCard() {
+        val card=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;background=glass(25,55);setPadding(dp(10),dp(9),dp(7),dp(9));elevation=dp(8).toFloat()}
+        val artFrame=FrameLayout(this).apply{
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(96,60,160),Color.rgb(24,105,135))).apply{cornerRadius=dp(16).toFloat()}
+            clipToOutline=true
         }
-        item.addView(text(glyph, 24f), LinearLayout.LayoutParams(-1, dp(35)))
-        item.addView(text(label, 10f), LinearLayout.LayoutParams(-1, dp(20)))
-        dock.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
+        album=ImageView(this).apply{setImageResource(android.R.drawable.ic_media_play);setColorFilter(Color.WHITE);scaleType=ImageView.ScaleType.CENTER_CROP}
+        artFrame.addView(album,FrameLayout.LayoutParams(-1,-1))
+        artFrame.addView(View(this).apply{background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.argb(95,255,255,255),Color.TRANSPARENT))},FrameLayout.LayoutParams(-1,-1))
+        card.addView(artFrame,LinearLayout.LayoutParams(dp(58),dp(58)))
+        val info=LinearLayout(this).apply{orientation=1;gravity=Gravity.CENTER_VERTICAL}
+        val eyebrow=txt("NOW PLAYING",8f,Color.rgb(125,220,255),true).apply{gravity=Gravity.LEFT}
+        track=TextView(this).apply{text="Your music";textSize=13f;setTextColor(Color.WHITE);setTypeface(typeface,1);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
+        artist=TextView(this).apply{text="Connect your music";textSize=10f;setTextColor(Color.argb(205,235,240,255));maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
+        info.addView(eyebrow);info.addView(track);info.addView(artist)
+        card.addView(info,LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=dp(10);rightMargin=dp(4)})
+        val controls=LinearLayout(this).apply{gravity=Gravity.CENTER}
+        val prev=img(android.R.drawable.ic_media_previous,"Previous")
+        play=img(android.R.drawable.ic_media_play,"Play or pause")
+        val next=img(android.R.drawable.ic_media_next,"Next")
+        controls.addView(prev,LinearLayout.LayoutParams(dp(27),dp(38)))
+        controls.addView(play,LinearLayout.LayoutParams(dp(31),dp(38)))
+        controls.addView(next,LinearLayout.LayoutParams(dp(27),dp(38)))
+        prev.setOnClickListener{controller?.transportControls?.skipToPrevious();card.postDelayed({refreshMedia()},250)}
+        next.setOnClickListener{controller?.transportControls?.skipToNext();card.postDelayed({refreshMedia()},250)}
+        play.setOnClickListener{
+            val c=controller
+            if(c==null)openMusic() else if(c.playbackState?.state==android.media.session.PlaybackState.STATE_PLAYING)c.transportControls.pause() else c.transportControls.play()
+            card.postDelayed({refreshMedia()},250)
+        }
+        card.addView(controls)
+        card.setOnClickListener{val pkg=controller?.packageName;val launch=if(pkg==null)null else packageManager.getLaunchIntentForPackage(pkg);if(launch!=null)startActivity(launch)else openMusic()}
+        page.addView(card,LinearLayout.LayoutParams(-1,dp(78)).apply{topMargin=dp(10)})
+        refreshMedia()
     }
+    private fun refreshMedia(){
+        if(!::track.isInitialized)return
+        if(!hasNotificationAccess()){controller=null;track.text="Your music";artist.text="Enable notification access";play.setImageResource(android.R.drawable.ic_media_play);return}
+        try{
+            val manager=getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+            val sessions=manager.getActiveSessions(ComponentName(this,NotificationBridge::class.java))
+            val c=sessions.firstOrNull{it.playbackState?.state==android.media.session.PlaybackState.STATE_PLAYING}?:sessions.firstOrNull()
+            controller=c
+            if(c==null){track.text="Nothing playing";artist.text="Start music in any app";return}
+            val metadata=c.metadata
+            track.text=metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)?:c.packageName
+            artist.text=metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST)?:"Now playing"
+            val playing=c.playbackState?.state==android.media.session.PlaybackState.STATE_PLAYING
+            play.setImageResource(if(playing)android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
+            val art=metadata?.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART)?:metadata?.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART)
+            if(art!=null)album.setImageBitmap(art)
+        }catch(_:Exception){track.text="Music player";artist.text="No active media session"}
+    }
+    private fun openMusic(){
+        val q=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val app=packageManager.queryIntentActivities(q,0).firstOrNull{val n=it.loadLabel(packageManager).toString();n.contains("Spotify",true)||n.contains("YouTube Music",true)||n.contains("Music",true)}
+        if(app!=null)openApp(app.activityInfo.packageName)else Toast.makeText(this,"Open your music app to start playback",Toast.LENGTH_SHORT).show()
+    }
+    override fun onResume(){super.onResume();if(::grid.isInitialized)refreshApps();if(::track.isInitialized)refreshMedia()}
+    override fun onDestroy(){
+        shakes.forEach{it.cancel()}
+        (root.getTag(R.id.content) as? BroadcastReceiver)?.let{runCatching{unregisterReceiver(it)}}
+        super.onDestroy()
+    }
+}
 
-    private fun showSearchDialog() {
-        val input = android.widget.EditText(this).apply { hint = "Type an app name" }
-        AlertDialog.Builder(this).setTitle("Search apps").setView(input)
-            .setPositiveButton("Search") { _, _ ->
-                val query = input.text.toString().trim()
-                val found = (0 until appGrid.childCount).map { appGrid.getChildAt(it) }
-                    .firstOrNull { (it as? LinearLayout)?.let { cell ->
-                        (cell.getChildAt(1) as? TextView)?.text?.contains(query, true) == true
-                    } == true }
-                if (found != null) found.performClick()
-                else Toast.makeText(this, "No matching app on this page", Toast.LENGTH_SHORT).show()
-            }.setNegativeButton("Cancel", null).show()
+private class PrismGlass(private val radiusDp:Int,private val opacity:Int):Drawable(){
+    private val fill=Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rim=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE;strokeWidth=1.1f}
+    override fun draw(canvas:Canvas){
+        val r=RectF(bounds);val radius=radiusDp*android.content.res.Resources.getSystem().displayMetrics.density
+        val path=Path().apply{addRoundRect(r,radius,radius,Path.Direction.CW)}
+        canvas.save();canvas.clipPath(path)
+        fill.shader=LinearGradient(r.left,r.top,r.right,r.bottom,
+            intArrayOf(Color.argb(opacity,242,248,255),Color.argb(opacity/2,125,172,255),Color.argb(opacity,245,246,255),Color.argb(opacity/3,110,90,210)),
+            floatArrayOf(0f,.36f,.68f,1f),Shader.TileMode.CLAMP)
+        canvas.drawRect(r,fill)
+        fill.shader=LinearGradient(r.left,r.top,r.right,r.bottom,
+            intArrayOf(Color.TRANSPARENT,Color.argb(48,255,100,185),Color.argb(58,80,220,255),Color.argb(40,190,135,255),Color.TRANSPARENT),
+            floatArrayOf(0f,.28f,.5f,.72f,1f),Shader.TileMode.CLAMP)
+        canvas.rotate(-18f,r.centerX(),r.centerY());canvas.drawRect(RectF(r.left-r.width(),r.top,r.right+r.width(),r.bottom),fill)
+        canvas.restore();fill.shader=null
+        rim.shader=LinearGradient(r.left,r.top,r.right,r.bottom,
+            intArrayOf(Color.argb(190,255,255,255),Color.argb(70,120,205,255),Color.argb(155,255,255,255),Color.argb(75,190,135,255)),null,Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(r,radius,radius,rim);rim.shader=null
     }
-
-    private fun showIslandOptions() {
-        val choices = arrayOf(
-            if (fullTextPreview) "Use compact notification previews" else "Show full notification text",
-            "Manage notification access"
-        )
-        AlertDialog.Builder(this)
-            .setTitle("Liquid Island settings")
-            .setItems(choices) { _, which ->
-                if (which == 0) {
-                    fullTextPreview = !fullTextPreview
-                    getSharedPreferences("launcher", MODE_PRIVATE).edit()
-                        .putBoolean("full_text_preview", fullTextPreview).apply()
-                    updateIsland()
-                } else requestNotificationAccess()
-            }
-            .setNegativeButton("Close", null)
-            .show()
-    }
-
-    private fun requestNotificationAccess() {
-        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (::appGrid.isInitialized) refreshApps()
-        if (::mediaTitle.isInitialized) refreshMediaWidget()
-    }
-
-    private fun buildMediaWidget(page: LinearLayout) {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = glassDrawable(24, 62)
-            setPadding(dp(12), dp(10), dp(8), dp(10))
-            elevation = dp(5).toFloat()
-        }
-        mediaArtwork = ImageView(this).apply {
-            setImageResource(android.R.drawable.ic_media_play)
-            setColorFilter(Color.WHITE)
-            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.argb(65,255,255,255)) }
-            scaleType = ImageView.ScaleType.CENTER_CROP
-        }
-        card.addView(mediaArtwork, LinearLayout.LayoutParams(dp(50), dp(50)))
-        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
-        mediaTitle = TextView(this).apply { text = "Nothing playing"; textSize = 13f; setTextColor(Color.WHITE); setTypeface(typeface, android.graphics.Typeface.BOLD); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        mediaSubtitle = TextView(this).apply { text = "Play music in any app"; textSize = 11f; setTextColor(Color.argb(190,255,255,255)); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        info.addView(mediaTitle); info.addView(mediaSubtitle)
-        card.addView(info, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(10); rightMargin = dp(3) })
-        val previous = text("‹", 27f).apply { setOnClickListener { mediaController?.transportControls?.skipToPrevious(); postDelayed({ refreshMediaWidget() }, 250) } }
-        mediaPlay = text("▶", 18f, Color.WHITE, true).apply {
-            setOnClickListener {
-                val controller = mediaController
-                if (controller == null) openMusicApp() else {
-                    if (controller.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING) controller.transportControls.pause()
-                    else controller.transportControls.play()
-                    postDelayed({ refreshMediaWidget() }, 250)
-                }
-            }
-        }
-        val next = text("›", 27f).apply { setOnClickListener { mediaController?.transportControls?.skipToNext(); postDelayed({ refreshMediaWidget() }, 250) } }
-        listOf(previous, mediaPlay, next).forEach { card.addView(it, LinearLayout.LayoutParams(dp(30), dp(44))) }
-        card.setOnClickListener {
-            val pkg = mediaController?.packageName
-            val launch = if (pkg == null) null else packageManager.getLaunchIntentForPackage(pkg)
-            if (launch != null) startActivity(launch) else openMusicApp()
-        }
-        page.addView(card, LinearLayout.LayoutParams(-1, dp(74)).apply { topMargin = dp(10) })
-    }
-
-    private fun refreshMediaWidget() {
-        if (!::mediaTitle.isInitialized) return
-        if (!hasNotificationAccess()) {
-            mediaController = null
-            mediaTitle.text = "Music player"
-            mediaSubtitle.text = "Enable notification access to connect"
-            mediaPlay.text = "▶"
-            mediaArtwork.setImageResource(android.R.drawable.ic_media_play)
-            return
-        }
-        try {
-            val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
-            val sessions = manager.getActiveSessions(ComponentName(this, NotificationBridge::class.java))
-            val controller = sessions.firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull()
-            mediaController = controller
-            if (controller == null) {
-                mediaTitle.text = "Nothing playing"; mediaSubtitle.text = "Play music in any app"; mediaPlay.text = "▶"
-                mediaArtwork.setImageResource(android.R.drawable.ic_media_play); return
-            }
-            val metadata = controller.metadata
-            mediaTitle.text = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: controller.packageName
-            mediaSubtitle.text = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) ?: "Now playing"
-            val playing = controller.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
-            mediaPlay.text = if (playing) "Ⅱ" else "▶"
-            val art = metadata?.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART) ?: metadata?.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART)
-            if (art != null) mediaArtwork.setImageBitmap(art) else mediaArtwork.setImageResource(android.R.drawable.ic_media_play)
-        } catch (_: SecurityException) {
-            mediaTitle.text = "Music player"; mediaSubtitle.text = "Grant notification access in Settings"
-        } catch (_: Exception) {
-            mediaTitle.text = "Music player"; mediaSubtitle.text = "No active media session"
-        }
-    }
-
-    private fun openMusicApp() {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val target = packageManager.queryIntentActivities(intent, 0).firstOrNull {
-            val label = it.loadLabel(packageManager).toString()
-            label.contains("Spotify", true) || label.contains("YouTube Music", true) || label.contains("Music", true)
-        }
-        if (target != null) openApp(target.activityInfo.packageName)
-        else Toast.makeText(this, "Start music in your preferred player", Toast.LENGTH_SHORT).show()
-    }
+    override fun setAlpha(alpha:Int){fill.alpha=alpha;invalidateSelf()}
+    override fun setColorFilter(colorFilter:ColorFilter?){fill.colorFilter=colorFilter;invalidateSelf()}
+    @Deprecated("Deprecated") override fun getOpacity()=PixelFormat.TRANSLUCENT
 }

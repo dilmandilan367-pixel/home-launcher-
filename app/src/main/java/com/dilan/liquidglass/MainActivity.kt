@@ -69,6 +69,21 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(notificationReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("DEPRECATION") registerReceiver(notificationReceiver, filter)
         refreshApps()
+        if (!hasNotificationAccess()) {
+            island.post {
+                AlertDialog.Builder(this)
+                    .setTitle("Enable Liquid Glass notifications?")
+                    .setMessage("Allow notification access to show incoming message previews in the expandable island. You can change this permission any time in Android Settings.")
+                    .setPositiveButton("Enable") { _, _ -> requestNotificationAccess() }
+                    .setNegativeButton("Not now", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun hasNotificationAccess(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
+        return enabled.contains(packageName)
     }
 
     override fun onDestroy() {
@@ -192,7 +207,7 @@ class MainActivity : Activity() {
             .distinctBy { it.activityInfo.packageName }
             .sortedBy { it.loadLabel(packageManager).toString().lowercase(Locale.getDefault()) }
         appGrid.columnCount = 4
-        val width = (resources.displayMetrics.widthPixels - dp(40)) / 4
+        val cellWidth = (resources.displayMetrics.widthPixels - dp(40)) / 4
         apps.forEach { info ->
             val cell = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -222,7 +237,7 @@ class MainActivity : Activity() {
             label.ellipsize = android.text.TextUtils.TruncateAt.END
             cell.addView(label, LinearLayout.LayoutParams(-1, dp(24)).apply { topMargin = dp(5) })
             appGrid.addView(cell, GridLayout.LayoutParams().apply {
-                width = width
+                width = cellWidth
                 height = dp(100)
                 setGravity(Gravity.CENTER)
             })

@@ -253,14 +253,14 @@ class MainActivity : Activity() {
     }
 
     private fun customizeDialog() {
-        val items=arrayOf("Choose a photo","Midnight blue","Aurora violet","Deep ocean","Restore default")
+        val items=arrayOf("Choose a photo","Midnight blue","Aurora violet","Deep ocean","Restore default","Restore removed apps")
         AlertDialog.Builder(this).setTitle("Customize Home Screen").setItems(items){_,i->
             when(i){
                 0->{val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="image/*";addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)};startActivityForResult(pick,741)}
                 1->setGradient(intArrayOf(Color.rgb(7,15,38),Color.rgb(32,56,105),Color.rgb(8,35,51)))
                 2->setGradient(intArrayOf(Color.rgb(18,10,40),Color.rgb(74,45,115),Color.rgb(18,24,55)))
                 3->setGradient(intArrayOf(Color.rgb(4,24,37),Color.rgb(7,77,91),Color.rgb(5,23,48)))
-                4->{prefs.edit().remove("wallpaper_uri").apply();root.findViewWithTag<ImageView>("wallpaper")?.setImageDrawable(null);setGradient(intArrayOf(Color.rgb(8,15,34),Color.rgb(36,43,88),Color.rgb(7,40,55)))}
+                4->{prefs.edit().remove("wallpaper_uri").apply();root.findViewWithTag<ImageView>("wallpaper")?.setImageDrawable(null);setGradient(intArrayOf(Color.rgb(8,15,34),Color.rgb(36,43,88),Color.rgb(7,40,55)))}\n                5->{hidden.clear();prefs.edit().remove("hidden_apps").apply();refreshApps()}
             }
             if(editing)exitEdit()
         }.setNegativeButton("Cancel",null).show()

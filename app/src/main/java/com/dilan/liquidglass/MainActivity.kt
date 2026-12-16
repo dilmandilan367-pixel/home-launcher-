@@ -5,6 +5,9 @@ import android.app.AlertDialog
 import android.app.Notification
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.ComponentName
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
@@ -37,6 +40,11 @@ class MainActivity : Activity() {
     private lateinit var island: LinearLayout
     private lateinit var islandText: TextView
     private lateinit var appGrid: GridLayout
+    private lateinit var mediaTitle: TextView
+    private lateinit var mediaSubtitle: TextView
+    private lateinit var mediaArtwork: ImageView
+    private lateinit var mediaPlay: TextView
+    private var mediaController: MediaController? = null
     private var expanded = false
     private var fullTextPreview = true
     private var latestTitle = "Liquid Glass"
@@ -159,6 +167,7 @@ class MainActivity : Activity() {
         clock.setShadowLayer(18f, 0f, 4f, Color.argb(90, 0, 0, 0))
         page.addView(clock, LinearLayout.LayoutParams(-1, dp(68)).apply { topMargin = dp(24) })
         page.addView(text(SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date()), 15f, Color.argb(220,255,255,255)), LinearLayout.LayoutParams(-1, dp(26)))
+        buildMediaWidget(page)
 
         val search = TextView(this).apply {
             text = "⌕     Search apps"
@@ -318,5 +327,90 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::appGrid.isInitialized) refreshApps()
+        if (::mediaTitle.isInitialized) refreshMediaWidget()
+    }
+
+    private fun buildMediaWidget(page: LinearLayout) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = glassDrawable(24, 62)
+            setPadding(dp(12), dp(10), dp(8), dp(10))
+            elevation = dp(5).toFloat()
+        }
+        mediaArtwork = ImageView(this).apply {
+            setImageResource(android.R.drawable.ic_media_play)
+            setColorFilter(Color.WHITE)
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.argb(65,255,255,255)) }
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }
+        card.addView(mediaArtwork, LinearLayout.LayoutParams(dp(50), dp(50)))
+        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+        mediaTitle = TextView(this).apply { text = "Nothing playing"; textSize = 13f; setTextColor(Color.WHITE); setTypeface(typeface, android.graphics.Typeface.BOLD); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        mediaSubtitle = TextView(this).apply { text = "Play music in any app"; textSize = 11f; setTextColor(Color.argb(190,255,255,255)); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        info.addView(mediaTitle); info.addView(mediaSubtitle)
+        card.addView(info, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(10); rightMargin = dp(3) })
+        val previous = text("‹", 27f).apply { setOnClickListener { mediaController?.transportControls?.skipToPrevious(); postDelayed({ refreshMediaWidget() }, 250) } }
+        mediaPlay = text("▶", 18f, Color.WHITE, true).apply {
+            setOnClickListener {
+                val controller = mediaController
+                if (controller == null) openMusicApp() else {
+                    if (controller.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING) controller.transportControls.pause()
+                    else controller.transportControls.play()
+                    postDelayed({ refreshMediaWidget() }, 250)
+                }
+            }
+        }
+        val next = text("›", 27f).apply { setOnClickListener { mediaController?.transportControls?.skipToNext(); postDelayed({ refreshMediaWidget() }, 250) } }
+        listOf(previous, mediaPlay, next).forEach { card.addView(it, LinearLayout.LayoutParams(dp(30), dp(44))) }
+        card.setOnClickListener {
+            val pkg = mediaController?.packageName
+            val launch = if (pkg == null) null else packageManager.getLaunchIntentForPackage(pkg)
+            if (launch != null) startActivity(launch) else openMusicApp()
+        }
+        page.addView(card, LinearLayout.LayoutParams(-1, dp(74)).apply { topMargin = dp(10) })
+    }
+
+    private fun refreshMediaWidget() {
+        if (!::mediaTitle.isInitialized) return
+        if (!hasNotificationAccess()) {
+            mediaController = null
+            mediaTitle.text = "Music player"
+            mediaSubtitle.text = "Enable notification access to connect"
+            mediaPlay.text = "▶"
+            mediaArtwork.setImageResource(android.R.drawable.ic_media_play)
+            return
+        }
+        try {
+            val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+            val sessions = manager.getActiveSessions(ComponentName(this, NotificationBridge::class.java))
+            val controller = sessions.firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull()
+            mediaController = controller
+            if (controller == null) {
+                mediaTitle.text = "Nothing playing"; mediaSubtitle.text = "Play music in any app"; mediaPlay.text = "▶"
+                mediaArtwork.setImageResource(android.R.drawable.ic_media_play); return
+            }
+            val metadata = controller.metadata
+            mediaTitle.text = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: controller.packageName
+            mediaSubtitle.text = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) ?: "Now playing"
+            val playing = controller.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
+            mediaPlay.text = if (playing) "Ⅱ" else "▶"
+            val art = metadata?.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART) ?: metadata?.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART)
+            if (art != null) mediaArtwork.setImageBitmap(art) else mediaArtwork.setImageResource(android.R.drawable.ic_media_play)
+        } catch (_: SecurityException) {
+            mediaTitle.text = "Music player"; mediaSubtitle.text = "Grant notification access in Settings"
+        } catch (_: Exception) {
+            mediaTitle.text = "Music player"; mediaSubtitle.text = "No active media session"
+        }
+    }
+
+    private fun openMusicApp() {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val target = packageManager.queryIntentActivities(intent, 0).firstOrNull {
+            val label = it.loadLabel(packageManager).toString()
+            label.contains("Spotify", true) || label.contains("YouTube Music", true) || label.contains("Music", true)
+        }
+        if (target != null) openApp(target.activityInfo.packageName)
+        else Toast.makeText(this, "Start music in your preferred player", Toast.LENGTH_SHORT).show()
     }
 }

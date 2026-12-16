@@ -261,7 +261,8 @@ class MainActivity : Activity() {
                 1->setGradient(intArrayOf(Color.rgb(7,15,38),Color.rgb(32,56,105),Color.rgb(8,35,51)))
                 2->setGradient(intArrayOf(Color.rgb(18,10,40),Color.rgb(74,45,115),Color.rgb(18,24,55)))
                 3->setGradient(intArrayOf(Color.rgb(4,24,37),Color.rgb(7,77,91),Color.rgb(5,23,48)))
-                4->{prefs.edit().remove("wallpaper_uri").apply();root.findViewWithTag<ImageView>("wallpaper")?.setImageDrawable(null);setGradient(intArrayOf(Color.rgb(8,15,34),Color.rgb(36,43,88),Color.rgb(7,40,55)))}\n                5->{hidden.clear();prefs.edit().remove("hidden_apps").apply();refreshApps()}
+                4->{prefs.edit().remove("wallpaper_uri").apply();root.findViewWithTag<ImageView>("wallpaper")?.setImageDrawable(null);setGradient(intArrayOf(Color.rgb(8,15,34),Color.rgb(36,43,88),Color.rgb(7,40,55)))}
+                5->{hidden.clear();prefs.edit().remove("hidden_apps").apply();refreshApps()}
             }
             if(editing)exitEdit()
         }.setNegativeButton("Cancel",null).show()

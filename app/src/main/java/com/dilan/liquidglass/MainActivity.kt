@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var islandText: TextView
     private lateinit var appGrid: GridLayout
     private var expanded = false
+    private var fullTextPreview = true
     private var latestTitle = "Liquid Glass"
     private var latestText = "Notifications will appear here"
     private var latestPackage = ""
@@ -64,6 +65,7 @@ class MainActivity : Activity() {
             window.isStatusBarContrastEnforced = false
         }
         window.setFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        fullTextPreview = getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("full_text_preview", true)
         buildHome()
         val filter = IntentFilter(NotificationBridge.ACTION_NOTIFICATION)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(notificationReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -138,6 +140,7 @@ class MainActivity : Activity() {
             elevation = dp(12).toFloat()
             isClickable = true
             isFocusable = true
+            setOnLongClickListener { showIslandOptions(); true }
             setOnClickListener {
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 expanded = !expanded
@@ -191,7 +194,7 @@ class MainActivity : Activity() {
     private fun updateIsland() {
         val preview = if (latestText.isBlank()) latestTitle else "$latestTitle  ·  $latestText"
         islandText.text = if (expanded) "●   $latestTitle\n$latestText\n\nTap to collapse" else "●   " + preview.take(42)
-        islandText.maxLines = if (expanded) 5 else 1
+        islandText.maxLines = if (expanded) { if (fullTextPreview) 20 else 4 } else 1
         islandText.textSize = if (expanded) 13f else 12f
         island.setPadding(dp(18), dp(if (expanded) 15 else 10), dp(18), dp(if (expanded) 15 else 10))
         val params = island.layoutParams
@@ -287,6 +290,25 @@ class MainActivity : Activity() {
                 if (found != null) found.performClick()
                 else Toast.makeText(this, "No matching app on this page", Toast.LENGTH_SHORT).show()
             }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun showIslandOptions() {
+        val choices = arrayOf(
+            if (fullTextPreview) "Use compact notification previews" else "Show full notification text",
+            "Manage notification access"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Liquid Island settings")
+            .setItems(choices) { _, which ->
+                if (which == 0) {
+                    fullTextPreview = !fullTextPreview
+                    getSharedPreferences("launcher", MODE_PRIVATE).edit()
+                        .putBoolean("full_text_preview", fullTextPreview).apply()
+                    updateIsland()
+                } else requestNotificationAccess()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun requestNotificationAccess() {

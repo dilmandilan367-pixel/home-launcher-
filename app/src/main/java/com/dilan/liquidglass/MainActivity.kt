@@ -2,6 +2,7 @@ package com.dilan.liquidglass
 
 import android.app.*
 import android.content.*
+import android.content.res.ColorStateList
 import android.content.pm.ResolveInfo
 import android.graphics.*
 import android.graphics.drawable.*
@@ -60,7 +61,7 @@ class MainActivity : Activity() {
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("DEPRECATION") registerReceiver(receiver, filter)
-        root.setTag(R.id.content, receiver)
+        root.setTag(receiver)
         refreshApps()
         loadWallpaper()
         if (!hasNotificationAccess()) root.postDelayed({
@@ -222,7 +223,7 @@ class MainActivity : Activity() {
     private fun shakeIcons() {
         shakes.forEach{it.cancel()};shakes.clear()
         for(i in 0 until grid.childCount) {
-            val a=ObjectAnimator.ofPropertyValuesHolder(grid.getChildAt(i),PropertyValuesHolder.ofFloat(View.ROTATION,-1.7f,1.7f,-1.7f))
+            val a=ObjectAnimator.ofPropertyValuesHolder(grid.getChildAt(i),PropertyValuesHolder.ofFloat("rotation",-1.7f,1.7f,-1.7f))
             a.duration=190;a.repeatCount=ObjectAnimator.INFINITE;a.interpolator=LinearInterpolator();a.startDelay=(i%5)*55L;a.start();shakes.add(a)
         }
     }
@@ -362,7 +363,7 @@ class MainActivity : Activity() {
     override fun onResume(){super.onResume();if(::grid.isInitialized)refreshApps();if(::track.isInitialized)refreshMedia()}
     override fun onDestroy(){
         shakes.forEach{it.cancel()}
-        (root.getTag(R.id.content) as? BroadcastReceiver)?.let{runCatching{unregisterReceiver(it)}}
+        (root.getTag() as? BroadcastReceiver)?.let{runCatching{unregisterReceiver(it)}}
         super.onDestroy()
     }
 }

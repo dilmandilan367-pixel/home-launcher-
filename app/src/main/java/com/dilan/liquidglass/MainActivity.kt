@@ -19,6 +19,7 @@ import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import java.text.SimpleDateFormat
 import java.util.*
+import kotlin.math.max
 
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
